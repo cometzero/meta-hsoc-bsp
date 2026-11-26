@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "hsoc/apollo-qvp-saturn-v-4cpus.dts"
+
+&dw_uart2 { xen,passthrough; status = "okay"; };
+&dw_uart3 { xen,passthrough; status = "okay"; };
+
+&{/chosen} {
+	/delete-property/ bootargs;
+	#address-cells = <2>;
+	#size-cells = <2>;
+	xen,xen-bootargs = "console=dtuart dtuart=/soc/serial@1a400000 sync_console loglvl=all guest_loglvl=all";
+
+	control_cpus: cpu-pool-control {
+		compatible = "xen,cpupool";
+		cpupool-cpus = <&cpu0>;
+	};
+
+	driver_cpus: cpu-pool-driver {
+		compatible = "xen,cpupool";
+		cpupool-cpus = <&cpu1 &cpu2>;
+	};
+
+	realtime_cpus: cpu-pool-realtime {
+		compatible = "xen,cpupool";
+		cpupool-cpus = <&cpu3>;
+	};
+
+	domc {
+		compatible = "xen,domain";
+		#address-cells = <2>;
+		#size-cells = <2>;
+		memory = <0 0x60000>; /* KiB */
+		cpus = <1>;
+		capabilities = <5>;
+		xen,managed-pio-devices = <&dw_uart2 &dw_uart3>;
+		domain-cpupool = <&control_cpus>;
+		xen,enhanced = "no-xenstore";
+		vpl011;
+		vcpu-0 { compatible = "xen,vcpu"; id = <0>; hard-affinity = "0"; };
+		kernel {
+			compatible = "multiboot,kernel", "multiboot,module";
+			xen,uefi-binary = "domc.bin";
+		};
+		ramdisk {
+			compatible = "multiboot,ramdisk", "multiboot,module";
+			xen,uefi-binary = "recovery.cpio";
+		};
+	};
+
+	domd {
+		compatible = "xen,domain";
+		#address-cells = <2>;
+		#size-cells = <2>;
+		memory = <0 0x80000>;
+		cpus = <2>;
+		capabilities = <0>;
+		domain-cpupool = <&driver_cpus>;
+		xen,enhanced = "enabled";
+		nr_spis = <352>;
+		vpl011;
+		vcpu-0 { compatible = "xen,vcpu"; id = <0>; hard-affinity = "1"; };
+		vcpu-1 { compatible = "xen,vcpu"; id = <1>; hard-affinity = "2"; };
+		kernel {
+			compatible = "multiboot,kernel", "multiboot,module";
+			xen,uefi-binary = "domd.Image";
+			bootargs = "console=ttyAMA0,115200 earlycon=pl011,mmio32,0x22000000 rdinit=/init";
+		};
+		ramdisk {
+			compatible = "multiboot,ramdisk", "multiboot,module";
+			xen,uefi-binary = "domd.cpio.gz";
+		};
+		devices {
+			compatible = "multiboot,device-tree", "multiboot,module";
+			xen,uefi-binary = "domd.dtb";
+		};
+	};
+
+	domu {
+		compatible = "xen,domain";
+		#address-cells = <2>;
+		#size-cells = <2>;
+		memory = <0 0x10000>;
+		cpus = <1>;
+		capabilities = <0>;
+		domain-cpupool = <&realtime_cpus>;
+		xen,enhanced = "enabled";
+		nr_spis = <352>;
+		vcpu-0 { compatible = "xen,vcpu"; id = <0>; hard-affinity = "3"; };
+		kernel {
+			compatible = "multiboot,kernel", "multiboot,module";
+			xen,uefi-binary = "domu.bin";
+		};
+		devices {
+			compatible = "multiboot,device-tree", "multiboot,module";
+			xen,uefi-binary = "domu.dtb";
+		};
+	};
+};
