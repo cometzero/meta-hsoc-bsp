@@ -4,7 +4,10 @@ inherit devicetree
 
 COMPATIBLE_MACHINE = "^apollo-qvp$"
 PROVIDES = ""
-SRC_URI = "file://apollo-xen-host.dts file://apollo-xen-domd.dts file://apollo-xen-domu.dts"
-DT_FILES = "apollo-xen-host.dts apollo-xen-domd.dts apollo-xen-domu.dts"
+APOLLO_XEN_DT_ROLE ?= "host"
+FILESEXTRAPATHS:prepend := "${HSOC_APOLLO_LINUX_SRC}/arch/arm64/boot/dts/hsoc:${HSOC_APOLLO_ZEPHYR_HSOC_SRC}/apps/xen_rt/dts:"
+DT_FILES = "apollo-xen-${APOLLO_XEN_DT_ROLE}.dts"
+SRC_URI = "file://${DT_FILES}"
+
 # Xen adds EFI module addresses and sizes to the host DT at boot.
 DT_PADDING_SIZE = "0x8000"
