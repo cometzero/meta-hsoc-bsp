@@ -8,7 +8,7 @@
 	/delete-property/ bootargs;
 	#address-cells = <2>;
 	#size-cells = <2>;
-	xen,xen-bootargs = "console=dtuart dtuart=/soc/serial@1a400000 sync_console loglvl=all guest_loglvl=all";
+	xen,xen-bootargs = "console=dtuart dtuart=/soc/serial@1a400000 sync_console loglvl=all guest_loglvl=all vpl011-prefix";
 
 	control_cpus: cpu-pool-control {
 		compatible = "xen,cpupool";
@@ -85,6 +85,7 @@
 		domain-cpupool = <&realtime_cpus>;
 		xen,enhanced = "enabled";
 		nr_spis = <352>;
+		vpl011;
 		vcpu-0 { compatible = "xen,vcpu"; id = <0>; hard-affinity = "3"; };
 		kernel {
 			compatible = "multiboot,kernel", "multiboot,module";
