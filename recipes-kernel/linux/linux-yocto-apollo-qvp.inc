@@ -4,8 +4,8 @@
 
 KMACHINE:pn-linux-yocto:apollo-qvp = "apollo-qvp"
 KMACHINE:pn-linux-yocto-rt:apollo-qvp = "apollo-qvp"
-KBUILD_DEFCONFIG:pn-linux-yocto:apollo-qvp = "apollo_qvp_defconfig"
-KBUILD_DEFCONFIG:pn-linux-yocto-rt:apollo-qvp = "apollo_qvp_defconfig"
+KBUILD_DEFCONFIG:pn-linux-yocto:apollo-qvp = "${APOLLO_QVP_KERNEL_DEFCONFIG}"
+KBUILD_DEFCONFIG:pn-linux-yocto-rt:apollo-qvp = "${APOLLO_QVP_KERNEL_DEFCONFIG}"
 # apollo_qvp_defconfig is maintained by savedefconfig, so unspecified
 # symbols must resolve to their Kconfig defaults instead of being forced off.
 KCONFIG_MODE:pn-linux-yocto:apollo-qvp = "alldefconfig"
