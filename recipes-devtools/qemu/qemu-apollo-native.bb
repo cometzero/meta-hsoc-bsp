@@ -17,6 +17,9 @@ EXTERNALSRC_SYMLINKS = ""
 S = "${EXTERNALSRC}"
 B = "${EXTERNALSRC_BUILD}"
 
+# Direct Ninja builds bypass QEMU's Makefile rule for config-host.mak.
+CONFIGURE_FILES = "${S}/configure ${S}/scripts/meson-buildoptions.sh ${S}/pythondeps.toml ${S}/VERSION"
+
 # Match the existing local-QEMU provider's explicitly fetched secondary source.
 # externalsrc deliberately skips upstream qemu recipe patches: this checkout
 # already carries the native Python/Meson configure adaptations.
