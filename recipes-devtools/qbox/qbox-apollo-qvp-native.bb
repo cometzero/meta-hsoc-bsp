@@ -52,12 +52,14 @@ CPM_SHA256 = "c46b876ae3b9f994b4f05a4c15553e0485636862064f1fcc9d8b4f832086bc5d"
 
 QBOX_APOLLO_REQUIRED_TARGETS = ""
 PACKAGECONFIG:append = "${@bb.utils.contains('QBOX_APOLLO_RUN_UNIT_TESTS', '1', ' unit-tests', '', d)}"
-PACKAGECONFIG[unit-tests] = "-DBUILD_TESTING=ON,-DBUILD_TESTING=OFF"
+PACKAGECONFIG[unit-tests] = "-DBUILD_TESTING=ON,-DBUILD_TESTING=OFF,clang-native"
 
 DEPENDS = "qbox-libqemu-native \
            asio-native \
+           dtc-native \
            elfutils-native \
            git-native \
+           glib-2.0-native \
            libzip-native"
 
 EXTRA_OECMAKE += "-DQBOX_CORE_SOURCE_DIR=${HSOC_APOLLO_QBOX_SRC} \
