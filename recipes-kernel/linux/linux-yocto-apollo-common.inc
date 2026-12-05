@@ -15,6 +15,37 @@ EXTERNALSRC_BUILD:pn-linux-yocto = "${WORKDIR}/build"
 EXTERNALSRC:pn-linux-yocto-rt = "${HSOC_APOLLO_LINUX_SRC}"
 EXTERNALSRC_BUILD:pn-linux-yocto-rt = "${WORKDIR}/build"
 
+KERNEL_MODULE_AUTOLOAD += "pfdi_misc arm-ffa-user"
+KERNEL_MODULE_PROBECONF += "arm-ffa-user"
+APOLLO_FFA_USER_UUIDS = "\
+    ${@bb.utils.contains('MACHINE_FEATURES', 'ts-smm-gateway', 'ed32d533-99e6-4209-9cc0-2d72cdd998a7', '', d)} \
+    ${@bb.utils.contains('MACHINE_FEATURES', 'optee-spmc-test', '5c9edbc3-7b3a-4367-9f83-7c191ae86a37 7817164c-c40c-4d1a-867a-9bb2278cf41a 23eb0100-e32a-4497-9052-2f11e584afa6', '', d)} \
+"
+FFA_USER_UUID_LIST ?= "${@','.join(d.getVar('APOLLO_FFA_USER_UUIDS').split())}"
+module_conf_arm-ffa-user = "options arm-ffa-user uuid_str_list=${FFA_USER_UUID_LIST}"
+
+# Arm image features still request these driver names. Keep their transport
+# recommendations on the split packages when they are built.
+PROVIDES += "arm-si-rproc-mod rpmsg-net-mod pfdi-misc-mod"
+PACKAGES_DYNAMIC += "^(arm-si-rproc-mod|rpmsg-net-mod|pfdi-misc-mod)$"
+python split_kernel_module_packages:append() {
+    prefix = d.getVar("KERNEL_MODULE_PACKAGE_PREFIX") + d.getVar("KERNEL_PACKAGE_NAME") + "-module-"
+    suffix = d.getVar("KERNEL_MODULE_PACKAGE_SUFFIX")
+    aggregate = d.getVar("KERNEL_MODULES_META_PACKAGE")
+    # Installation was controlled by the image's HIPC, PFDI and FF-A features.
+    for name in ("arm-si-rproc", "rpmsg-net", "pfdi-misc", "arm-ffa-user"):
+        d.setVar("RDEPENDS:" + aggregate + ":remove", prefix + name + suffix)
+    packages = d.getVar("PACKAGES").split()
+    for name, transport in (("arm-si-rproc", "arm-mhuv3"),
+                            ("rpmsg-net", "virtio-rpmsg-bus"),
+                            ("pfdi-misc", None)):
+        pkg = prefix + name + suffix
+        if pkg in packages:
+            d.appendVar("RPROVIDES:" + pkg, " " + name + "-mod")
+            if transport:
+                d.appendVar("RRECOMMENDS:" + pkg, " " + prefix + transport)
+}
+
 SRC_URI:remove = "${SRC_URI_EXTRAS_KMETA}"
 SRC_URI:remove = "file://arm-auto-solutions-kmeta-extra;type=kmeta;name=arm-auto-solutions-kmeta-extra;destsuffix=arm-auto-solutions-kmeta-extra"
 SRC_URI:remove = "file://apollo-kmeta;type=kmeta;name=apollo-kmeta;destsuffix=apollo-kmeta"
