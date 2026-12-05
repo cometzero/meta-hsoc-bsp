@@ -14,8 +14,6 @@ PREMIRRORS:prepend = " \
     https://static.crates.io/crates/\1/\1-\2.crate \
 "
 
-S = "${WORKDIR}/git"
-
 inherit cargo cargo-update-recipe-crates native
 
 require lite-cornea-crates.inc

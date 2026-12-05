@@ -21,3 +21,5 @@ EXTERNALSRC_SYMLINKS:pn-trusted-firmware-a = ""
 # source tree provides the checked-out submodule content.
 SRC_URI:remove:pn-trusted-firmware-a = "${SRC_URI_MBEDTLS}"
 SRC_URI:append:pn-trusted-firmware-a = " ${SRC_URI_MBEDTLS};type=git-dependency"
+# The release makefile also consumes QCBOR from the recipe unpack directory.
+SRC_URI_TRUSTED_FIRMWARE_A_QCBOR:append = ";type=git-dependency"
