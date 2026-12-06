@@ -24,9 +24,11 @@ ZEPHYR_DEMOS_CL1_APOLLO_MODULE_SUFFIXES = "\
 
 inherit externalsrc
 
-EXTERNALSRC:pn-zephyr-demos-cl1 = "${HSOC_APOLLO_ZEPHYRPROJECT_SRC}"
-EXTERNALSRC_BUILD:pn-zephyr-demos-cl1 = "${WORKDIR}/build"
-EXTERNALSRC_SYMLINKS:pn-zephyr-demos-cl1 = ""
+# Baremetal uses the release-patched kernel and matching SDK. Xen keeps
+# its local Zephyr workspace.
+EXTERNALSRC:pn-zephyr-demos-cl1:apollo-xen = "${HSOC_APOLLO_ZEPHYRPROJECT_SRC}"
+EXTERNALSRC_BUILD:pn-zephyr-demos-cl1:apollo-xen = "${WORKDIR}/build"
+EXTERNALSRC_SYMLINKS:pn-zephyr-demos-cl1:apollo-xen = ""
 
 APOLLO_SAFETY_ISLAND_MODULE = "${ZEPHYR_SAFETY_ISLAND_MODULE}"
 APOLLO_SAFETY_ISLAND_MODULE:apollo-qvp = "${WORKDIR}/apollo-safety-island"
@@ -41,6 +43,17 @@ ZEPHYR_MODULES:append:apollo-qvp = "${PFDI_TX_IRQ_MODULE}\;"
 
 python () {
     import os
+
+    # The release manifest also includes HALs for unrelated boards. Fetch the
+    # kernel, the declared Apollo module dependencies and recipe patches.
+    if not d.getVar("EXTERNALSRC"):
+        sources = []
+        for url in (d.getVar("SRC_URI") or "").split():
+            uri = bb.fetch2.URI(url)
+            if (uri.scheme != "git" or uri.params.get("name") == "default" or
+                    uri.params.get("type") == "git-dependency"):
+                sources.append(url)
+        d.setVar("SRC_URI", " ".join(sources))
 
     source_root = d.getVar("S")
     unpack_root = os.path.join(d.getVar("UNPACKDIR"), d.getVar("P"))
@@ -77,8 +90,7 @@ python () {
     d.setVar("ZEPHYR_MODULES", module_separator.join(filtered_modules) + module_separator)
 }
 
-# externalsrc deliberately skips do_patch. Patch a disposable module copy,
-# never the externally managed safety-island reference checkout.
+# Apply the QVP HIPC change to a private copy of the release module.
 python do_prepare_apollo_hipc() {
     import os
     import shutil
@@ -102,7 +114,9 @@ python do_prepare_apollo_hipc() {
 addtask prepare_apollo_hipc after do_unpack before do_configure
 
 python () {
-    checksums = " ${HSOC_APOLLO_ZEPHYR_SRC}:True ${ZEPHYR_SAFETY_ISLAND_MODULE}:True ${HSOC_APOLLO_ZEPHYR_HSOC_SRC}:True"
+    checksums = " ${ZEPHYR_SAFETY_ISLAND_MODULE}:True ${HSOC_APOLLO_ZEPHYR_HSOC_SRC}:True"
+    if d.getVar("EXTERNALSRC"):
+        checksums += " ${HSOC_APOLLO_ZEPHYR_SRC}:True"
     d.appendVarFlag("do_configure", "file-checksums", checksums)
     d.appendVarFlag("do_compile", "file-checksums", checksums)
     d.appendVarFlag("do_prepare_apollo_hipc", "file-checksums", checksums)
