@@ -32,6 +32,8 @@ EXTERNALSRC_SYMLINKS:pn-zephyr-demos-cl1:apollo-xen = ""
 
 APOLLO_SAFETY_ISLAND_MODULE = "${ZEPHYR_SAFETY_ISLAND_MODULE}"
 APOLLO_SAFETY_ISLAND_MODULE:apollo-qvp = "${WORKDIR}/apollo-safety-island"
+# Apollo launchers consume the unversioned firmware and ELF links.
+ZEPHYR_IMAGE_LINK_NAME = "${PN}"
 ZEPHYR_SRC_DIR:pn-zephyr-demos-cl1 = "${UNPACKDIR}/${BP}/modules/lib/critical-app-monitoring"
 OVERLAY_CAM = "${APOLLO_SAFETY_ISLAND_MODULE}/overlays/cam/fvp_rd_aspen_safety_island_c1"
 OVERLAY_GPTP = "${APOLLO_SAFETY_ISLAND_MODULE}/overlays/gptp/fvp_rd_aspen_safety_island_c1"
