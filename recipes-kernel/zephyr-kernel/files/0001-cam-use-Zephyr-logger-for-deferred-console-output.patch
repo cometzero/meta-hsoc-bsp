@@ -1,0 +1,49 @@
+Subject: [PATCH] cam: use the Zephyr logger for deferred console output
+
+The CAM startup thread and the shell log backend both write the serial
+port. Sending CAM messages one character at a time through libc can
+interleave them with driver startup and HIPC events. Submit each CAM
+message to the same Zephyr logger, retaining its configured severity.
+
+Upstream-Status: Pending
+
+--- a/cam-service/src/cam_log.c
++++ b/cam-service/src/cam_log.c
+@@ -14,6 +14,16 @@
+ #include <stdarg.h>
+ #include <stdio.h>
+ 
++#if defined(__ZEPHYR__) && defined(CONFIG_LOG_MODE_DEFERRED)
++#include <zephyr/logging/log.h>
++
++static const uint8_t zephyr_log_level[CAM_LOG_LEVEL_COUNT] = {
++	[CAM_LOG_LEVEL_ERROR] = LOG_LEVEL_ERR,
++	[CAM_LOG_LEVEL_INFO] = LOG_LEVEL_INF,
++	[CAM_LOG_LEVEL_DEBUG] = LOG_LEVEL_DBG,
++};
++#endif
++
+ struct cam_log_config {
+ 	uint8_t level;
+ 	FILE *fd;
+@@ -29,13 +39,18 @@
+ 	if (level <= cfg.level) {
+ 		assert(cfg.fd != NULL);
+ 
++		va_list args;
++
++		va_start(args, format);
++#if defined(__ZEPHYR__) && defined(CONFIG_LOG_MODE_DEFERRED)
++		log_generic(zephyr_log_level[level], format, args);
++#else
+ 		if (level == CAM_LOG_LEVEL_ERROR) {
+ 			fprintf(cfg.fd, "ERROR: ");
+ 		}
+ 
+-		va_list args;
+-		va_start(args, format);
+ 		vfprintf(cfg.fd, format, args);
++#endif
+ 		va_end(args);
+ 	}
+ }

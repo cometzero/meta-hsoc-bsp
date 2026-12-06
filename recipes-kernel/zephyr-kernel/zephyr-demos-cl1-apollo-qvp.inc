@@ -9,6 +9,10 @@ EXTRA_OECMAKE:append = " -DCONFIG_PFDI_MGMT_PERIOD_MS=${PFDI_SI_CL1_PERIOD_MS}"
 
 require zephyr-demos-cl1-apollo-common.inc
 
+APOLLO_CAM_LOG_PATCH = "file://0001-cam-use-Zephyr-logger-for-deferred-console-output.patch;patchdir=modules/lib/critical-app-monitoring"
+APOLLO_CAM_LOG_PATCH:apollo-xen = ""
+SRC_URI += "${APOLLO_CAM_LOG_PATCH}"
+
 # The base zephyr-demos-cl1.bb appends feature overlays; QVP uses its board defaults.
 EXTRA_OECMAKE:remove = "\
     -DDTC_OVERLAY_FILE='${OVERLAY_HIPC}.overlay${PFDI_AGENT_DTC_OVERLAY};${OVERLAY_CAM}.overlay' \
