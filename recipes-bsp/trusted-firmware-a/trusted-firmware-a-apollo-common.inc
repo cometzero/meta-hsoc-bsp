@@ -4,6 +4,8 @@
 
 inherit externalsrc
 
+TOOLCHAIN_VARIANT:pn-trusted-firmware-a = "gcc"
+
 APOLLO_TFA_VARIANT = "${@oe.utils.conditional('RD_ASPEN_VARIANT', 'cfg1', 'cfg1', \
                                               bb.utils.contains('RD_ASPEN_VARIANT', 'rtl', \
                                               bb.utils.contains('RD_ASPEN_RTL_VARIANT', 'emu', 'emu', 'fpga', d), \
