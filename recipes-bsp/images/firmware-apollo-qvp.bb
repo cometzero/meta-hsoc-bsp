@@ -6,11 +6,16 @@ APOLLO_FIRMWARE_MACHINE = "apollo-qvp"
 
 require firmware-apollo-common.inc
 
-# The QVP OTP must come from the same RSE build as bl1_main and its keys.
+# The reference genimage config emits a blank OTP for firmware provisioning.
+APOLLO_QVP_RSE_PROVISIONING_DEPENDS = "rse-fw:do_deploy"
+APOLLO_QVP_RSE_PROVISIONING_DEPENDS:apollo-xen = ""
+do_deploy[depends] += "${APOLLO_QVP_RSE_PROVISIONING_DEPENDS}"
+
+# The Xen profile consumes an OTP provisioned for its bl1_main and keys.
 APOLLO_QVP_RSE_OTP_IMAGE = "${RSE_FIRMWARE_DIR}/rse-otp-image.img"
 APOLLO_QVP_RSE_OTP_IMAGE_SIZE ?= "0x10000"
 
-do_genimage:append() {
+do_genimage:append:apollo-xen() {
     otp="${APOLLO_QVP_RSE_OTP_IMAGE}"
     if [ ! -f "$otp" ]; then
         bbfatal "rse-fw must stage a provisioned Apollo QVP OTP matching bl1_main at $otp"
