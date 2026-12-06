@@ -4,6 +4,8 @@
 
 inherit externalsrc
 
+TOOLCHAIN_VARIANT:pn-scp-firmware = "gcc"
+
 EXTRA_OECMAKE:append:pn-scp-firmware = " \
     -D SCP_APOLLO_FVP_VARIANT_CFG1=${@bb.utils.contains('RD_ASPEN_VARIANT', 'cfg1', '1', '0', d)} \
 "
