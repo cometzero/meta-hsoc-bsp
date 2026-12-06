@@ -1,0 +1,34 @@
+Subject: [PATCH] rse: Map the Apollo QVP SMD GPIO for the AP
+
+The Apollo QVP device tree exposes an SMD PL061 on the AP ATU at
+0x40750000. Map its 4 KiB register page with Non-secure output PAS so
+the Linux AMBA bus can read its peripheral ID and bind the driver.
+
+Upstream-Status: Inappropriate [Apollo QVP platform wiring]
+---
+diff --git a/platform/ext/target/arm/rse/automotive_rd/css-aspen/device/host_device_definition.h b/platform/ext/target/arm/rse/automotive_rd/css-aspen/device/host_device_definition.h
+--- a/platform/ext/target/arm/rse/automotive_rd/css-aspen/device/host_device_definition.h
++++ b/platform/ext/target/arm/rse/automotive_rd/css-aspen/device/host_device_definition.h
+@@ -78,6 +78,7 @@
+     AP_ATU_REGION_IDX_PC_SI_MHU_PC2SI0_DOM3_S,
+     AP_ATU_REGION_IDX_PC_RSE_MHU_S,
+     AP_ATU_REGION_IDX_SMCF_SRAM,
++    AP_ATU_REGION_IDX_SMD_GPIO,
+     AP_ATU_REGION_COUNT,
+ };
+ 
+diff --git a/platform/ext/target/arm/rse/automotive_rd/css-aspen/device/host_device_definition.c b/platform/ext/target/arm/rse/automotive_rd/css-aspen/device/host_device_definition.c
+--- a/platform/ext/target/arm/rse/automotive_rd/css-aspen/device/host_device_definition.c
++++ b/platform/ext/target/arm/rse/automotive_rd/css-aspen/device/host_device_definition.c
+@@ -213,5 +213,11 @@
+         .size = 0x2000UL,
+         .bus_attr = ATU_ENCODE_ATTRIBUTES_SECURE_PAS,
+     },
++    [AP_ATU_REGION_IDX_SMD_GPIO] = {
++        .log_addr = 0x40750000UL,
++        .phy_addr = 0x20000D0310000ULL,
++        .size = 0x1000UL,
++        .bus_attr = ATU_ENCODE_ATTRIBUTES_NON_SECURE_PAS,
++    },
+ };
+ #endif /* PLATFORM_RSE_HAS_ATU_OWNERSHIP */
