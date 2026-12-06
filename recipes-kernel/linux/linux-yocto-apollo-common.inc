@@ -67,6 +67,9 @@ APOLLO_KERNEL_FEATURES_REMOVE = "\
     features/arm-pci-ahci/arm-pci-ahci.scc \
     features/ras/arm-ras-dt.scc \
     features/podman/podman.scc \
+    features/arm-scmi-telemetry/arm-scmi-telemetry.scc \
+    features/open-dice/open-dice.scc \
+    features/preempt-rt/disable-transparent-hugepage.scc \
     ${KERNEL_CACHE_FEATURES} \
 "
 KERNEL_FEATURES:remove = "${APOLLO_KERNEL_FEATURES_REMOVE}"
