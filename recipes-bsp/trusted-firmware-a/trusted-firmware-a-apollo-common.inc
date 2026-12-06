@@ -4,6 +4,7 @@
 
 inherit externalsrc
 
+# Apollo TF-A pins mbed TLS 3.6.5 and uses the GNU cross toolchain.
 TOOLCHAIN_VARIANT:pn-trusted-firmware-a = "gcc"
 
 APOLLO_TFA_VARIANT = "${@oe.utils.conditional('RD_ASPEN_VARIANT', 'cfg1', 'cfg1', \
@@ -12,6 +13,7 @@ APOLLO_TFA_VARIANT = "${@oe.utils.conditional('RD_ASPEN_VARIANT', 'cfg1', 'cfg1'
                                               'cfg2', d), d)}"
 
 EXTRA_OEMAKE:append:pn-trusted-firmware-a = " \
+    MBEDTLS_DIR=${S}/mbedtls \
     ${APOLLO_TFA_VARIANT_MAKE_VARIABLE}=${APOLLO_TFA_VARIANT} \
 "
 
