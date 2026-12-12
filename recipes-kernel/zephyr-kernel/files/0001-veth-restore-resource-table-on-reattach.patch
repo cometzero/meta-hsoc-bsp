@@ -27,15 +27,17 @@ Upstream-Status: Inappropriate [Apollo QVP retained-SI reset integration]
  
  	struct net_if *iface;
  	uint8_t mac[MAC_LENGTH];
-@@ -111,6 +115,7 @@
+@@ -111,6 +115,9 @@
  static struct veth_rpmsg_ctx veth_rpmsg_context;
  
  bool rpmsg_ready;
 +static K_MUTEX_DEFINE(veth_link_lock);
++BUILD_ASSERT(DT_REG_ADDR(SHM_NODE) % sizeof(uint64_t) == 0);
++BUILD_ASSERT(DT_REG_SIZE(SHM_NODE) % sizeof(uint64_t) == 0);
  
  static int mailbox_notify(void *priv, uint32_t vqid)
  {
-@@ -427,31 +432,68 @@
+@@ -427,31 +434,72 @@
  	return -1;
  }
  
@@ -59,6 +61,7 @@ Upstream-Status: Inappropriate [Apollo QVP retained-SI reset integration]
 +	const struct fw_resource_table *source;
 +	int size;
 +	const struct veth_rpmsg_conf *cfg = ctx->cfg;
++	volatile uint64_t *rings = (volatile uint64_t *)cfg->shm_addr;
 +
 +	/* This SI firmware template is never handed to OpenAMP. The shared
 +	 * copy and rings may have been cleared by the AP boot firmware.
@@ -69,7 +72,10 @@ Upstream-Status: Inappropriate [Apollo QVP retained-SI reset integration]
 +	    source->hdr.ver != 1 || source->hdr.num == 0)
 +		return -EINVAL;
 +
-+	memset((void *)cfg->shm_addr, 0, cfg->shm_size);
++	/* Avoid byte stores over the non-cacheable SI-to-AP bridge. */
++	for (size_t i = 0; i < cfg->shm_size / sizeof(*rings); i++) {
++		rings[i] = 0;
++	}
 +	memcpy((void *)cfg->rsc_table_addr, source, size);
 +	/* Both shared regions are mapped non-cacheable by the HIPC overlay. */
 +	barrier_dmem_fence_full();
@@ -122,7 +128,7 @@ Upstream-Status: Inappropriate [Apollo QVP retained-SI reset integration]
  			ret = veth_rpmsg_setup_vdev(ctx);
  			if (ret) {
  				LOG_ERR("Failed to create rpmsg virtio device.\n");
-@@ -470,12 +512,35 @@
+@@ -470,12 +518,35 @@
  static void notify_handler(struct k_work *work)
  {
  	struct veth_rpmsg_ctx *ctx = CONTAINER_OF(work, struct veth_rpmsg_ctx, notify_work);
@@ -162,7 +168,7 @@ Upstream-Status: Inappropriate [Apollo QVP retained-SI reset integration]
  }
  
  void load_rsc_table(struct fw_resource_table *rsc_tab_addr, int rsc_tab_size)
-@@ -482,6 +547,4 @@
+@@ -482,6 +553,4 @@
  {
 -	void *src_rsc_tab_addr;
 -	int src_rsc_tab_size;
@@ -171,7 +177,7 @@ Upstream-Status: Inappropriate [Apollo QVP retained-SI reset integration]
 +	int src_rsc_tab_size;
 +	const struct fw_resource_table *src_rsc_tab_addr = get_rsc_template(&src_rsc_tab_size);
 
-@@ -534,16 +597,16 @@
+@@ -534,16 +603,16 @@
  		mbox = &ctx->mbox[i];
  
  		if (mbox_is_ready_dt(&mbox->spec) && mbox->mbox_cb) {
@@ -193,7 +199,7 @@ Upstream-Status: Inappropriate [Apollo QVP retained-SI reset integration]
  				return ret;
  			}
  		}
-@@ -558,6 +621,11 @@
+@@ -558,6 +627,11 @@
  	struct metal_init_params metal_params = METAL_INIT_DEFAULTS;
  	int ret;
  
@@ -205,7 +211,7 @@ Upstream-Status: Inappropriate [Apollo QVP retained-SI reset integration]
  	ret = metal_init(&metal_params);
  	if (ret) {
  		LOG_ERR("Failed to initialize metal: %d\n", ret);
-@@ -639,13 +707,13 @@
+@@ -639,13 +713,13 @@
  	const struct veth_rpmsg_conf *cfg = dev->config;
  	int ret;
  
@@ -220,7 +226,7 @@ Upstream-Status: Inappropriate [Apollo QVP retained-SI reset integration]
  	ethernet_init(iface);
  
  	if (net_if_set_link_addr(iface, ctx->mac, MAC_LENGTH, NET_LINK_ETHERNET) < 0) {
-@@ -700,12 +768,11 @@
+@@ -700,12 +774,11 @@
  	struct veth_rpmsg_ctx *ctx = dev->data;
  	uint8_t frame_buf[NET_ETH_MAX_FRAME_SIZE];
  	size_t packet_length = net_pkt_get_len(pkt);
@@ -235,7 +241,7 @@ Upstream-Status: Inappropriate [Apollo QVP retained-SI reset integration]
  	if (net_pkt_read(pkt, frame_buf, packet_length)) {
  		LOG_ERR("Packet read failed.\n");
  		return -EIO;
-@@ -715,15 +782,15 @@
+@@ -715,15 +788,15 @@
  	gptp_hdr = update_gptp_tx(net_pkt_iface(pkt), pkt);
  #endif /* CONFIG_NET_GPTP */
  
@@ -260,7 +266,7 @@ Upstream-Status: Inappropriate [Apollo QVP retained-SI reset integration]
  	if (ret < 0) {
  		LOG_ERR("Rpmsg endpoint not ready or sending failed.\n");
  		return -EIO;
-@@ -740,13 +807,7 @@
+@@ -740,13 +813,7 @@
  
  static int veth_rpmsg_start(const struct device *dev)
  {
