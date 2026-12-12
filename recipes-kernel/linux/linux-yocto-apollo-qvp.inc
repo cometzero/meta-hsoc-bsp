@@ -23,4 +23,8 @@ APOLLO_QVP_KERNEL_DEFCONFIG_PATH ?= "${S}/arch/${ARCH}/configs/${APOLLO_QVP_KERN
 APOLLO_KERNEL_DEFCONFIG = "${APOLLO_QVP_KERNEL_DEFCONFIG}"
 APOLLO_KERNEL_DEFCONFIG_PATH = "${APOLLO_QVP_KERNEL_DEFCONFIG_PATH}"
 
+# CL1 clears 384 KiB of shared SRAM over the simulated SI bridge before ACK.
+KERNEL_MODULE_PROBECONF:append:apollo-qvp = " arm_si_rproc"
+module_conf_arm_si_rproc:apollo-qvp = "options arm_si_rproc timeout=2000"
+
 require linux-yocto-apollo-common.inc
