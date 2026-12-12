@@ -12,8 +12,10 @@ APOLLO_TFA_VARIANT = "${@oe.utils.conditional('RD_ASPEN_VARIANT', 'cfg1', 'cfg1'
                                               bb.utils.contains('RD_ASPEN_RTL_VARIANT', 'emu', 'emu', 'fpga', d), \
                                               'cfg2', d), d)}"
 
+APOLLO_TFA_MBEDTLS_DIR = "${S}/mbedtls"
+
 EXTRA_OEMAKE:append:pn-trusted-firmware-a = " \
-    MBEDTLS_DIR=${S}/mbedtls \
+    MBEDTLS_DIR=${APOLLO_TFA_MBEDTLS_DIR} \
     ${APOLLO_TFA_VARIANT_MAKE_VARIABLE}=${APOLLO_TFA_VARIANT} \
 "
 

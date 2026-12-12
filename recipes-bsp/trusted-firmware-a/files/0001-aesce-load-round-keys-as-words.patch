@@ -1,0 +1,99 @@
+Subject: [PATCH] AESCE: load expanded round keys as 32-bit words
+
+The key schedule is an array of uint32_t. Preserve its element type in
+the round functions so strict-alignment AArch64 builds can use word
+loads instead of copying each key byte individually. Caller-supplied
+input and output blocks retain their byte alignment contract.
+
+Upstream-Status: Pending
+
+--- a/library/aesce.c
++++ b/library/aesce.c
+@@ -156,15 +156,15 @@
+ 
+ /* Single round of AESCE encryption */
+ #define AESCE_ENCRYPT_ROUND                   \
+-    block = vaeseq_u8(block, vld1q_u8(keys)); \
++    block = vaeseq_u8(block, vreinterpretq_u8_u32(vld1q_u32(keys))); \
+     block = vaesmcq_u8(block);                \
+-    keys += 16
++    keys += 4
+ /* Two rounds of AESCE encryption */
+ #define AESCE_ENCRYPT_ROUND_X2        AESCE_ENCRYPT_ROUND; AESCE_ENCRYPT_ROUND
+ 
+ MBEDTLS_OPTIMIZE_FOR_PERFORMANCE
+ static uint8x16_t aesce_encrypt_block(uint8x16_t block,
+-                                      unsigned char *keys,
++                                      const uint32_t *keys,
+                                       int rounds)
+ {
+     /* 10, 12 or 14 rounds. Unroll loop. */
+@@ -186,13 +186,13 @@
+ 
+     /* AES AddRoundKey for the previous round.
+      * SubBytes, ShiftRows for the final round.  */
+-    block = vaeseq_u8(block, vld1q_u8(keys));
+-    keys += 16;
++    block = vaeseq_u8(block, vreinterpretq_u8_u32(vld1q_u32(keys)));
++    keys += 4;
+ 
+     /* Final round: no MixColumns */
+ 
+     /* Final AddRoundKey */
+-    block = veorq_u8(block, vld1q_u8(keys));
++    block = veorq_u8(block, vreinterpretq_u8_u32(vld1q_u32(keys)));
+ 
+     return block;
+ }
+@@ -201,7 +201,7 @@
+  *
+  * AES AddRoundKey, SubBytes, ShiftRows
+  *
+- *      block = vaesdq_u8(block, vld1q_u8(keys));
++ *      block = vaesdq_u8(block, vreinterpretq_u8_u32(vld1q_u32(keys)));
+  *
+  * AES inverse MixColumns for the next round.
+  *
+@@ -219,15 +219,15 @@
+  *      block = vaesimcq_u8(block);
+  */
+ #define AESCE_DECRYPT_ROUND                   \
+-    block = vaesdq_u8(block, vld1q_u8(keys)); \
++    block = vaesdq_u8(block, vreinterpretq_u8_u32(vld1q_u32(keys))); \
+     block = vaesimcq_u8(block);               \
+-    keys += 16
++    keys += 4
+ /* Two rounds of AESCE decryption */
+ #define AESCE_DECRYPT_ROUND_X2        AESCE_DECRYPT_ROUND; AESCE_DECRYPT_ROUND
+ 
+ #if !defined(MBEDTLS_BLOCK_CIPHER_NO_DECRYPT)
+ static uint8x16_t aesce_decrypt_block(uint8x16_t block,
+-                                      unsigned char *keys,
++                                      const uint32_t *keys,
+                                       int rounds)
+ {
+     /* 10, 12 or 14 rounds. Unroll loop. */
+@@ -249,11 +249,11 @@
+ 
+     /* The inverses of AES AddRoundKey, SubBytes, ShiftRows finishing up the
+      * last full round. */
+-    block = vaesdq_u8(block, vld1q_u8(keys));
+-    keys += 16;
++    block = vaesdq_u8(block, vreinterpretq_u8_u32(vld1q_u32(keys)));
++    keys += 4;
+ 
+     /* Inverse AddRoundKey for inverting the initial round key addition. */
+-    block = veorq_u8(block, vld1q_u8(keys));
++    block = veorq_u8(block, vreinterpretq_u8_u32(vld1q_u32(keys)));
+ 
+     return block;
+ }
+@@ -268,7 +268,7 @@
+                             unsigned char output[16])
+ {
+     uint8x16_t block = vld1q_u8(&input[0]);
+-    unsigned char *keys = (unsigned char *) (ctx->buf + ctx->rk_offset);
++    const uint32_t *keys = ctx->buf + ctx->rk_offset;
+ 
+ #if !defined(MBEDTLS_BLOCK_CIPHER_NO_DECRYPT)
+     if (mode == MBEDTLS_AES_DECRYPT) {
