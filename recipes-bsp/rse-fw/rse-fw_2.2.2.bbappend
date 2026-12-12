@@ -8,6 +8,7 @@ APOLLO_RSE_PATCHES = "\
     file://0004-rse-enable-bl2-boot-dma-on-apollo-qvp.patch \
     file://0005-mcuboot-batch-in-place-ctr-updates.patch;patchdir=${MCUBOOT_PATCHDIR} \
     file://0006-rse-use-cfi-sector-erase-and-word-transfers-on-qvp.patch \
+    file://0007-rse-buffer-cfi-writes-on-qvp.patch \
 "
 APOLLO_RSE_PATCHES:apollo-xen = ""
 SRC_URI:append:apollo-qvp = " ${APOLLO_RSE_PATCHES}"

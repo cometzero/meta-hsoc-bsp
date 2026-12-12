@@ -1,0 +1,108 @@
+Subject: [PATCH] RSE: buffer page-local CFI writes on Apollo QVP
+
+Use the QVP Strata write buffer for consecutive aligned words. Both
+CMSIS devices have 256-byte pages inside 4 KiB sectors. Keep single
+word and unaligned byte operations, completion and error checks.
+
+Upstream-Status: Inappropriate [Apollo QVP byte-counted write buffer]
+
+--- a/platform/ext/target/arm/drivers/flash/cfi/cfi_drv.h
++++ b/platform/ext/target/arm/drivers/flash/cfi/cfi_drv.h
+@@ -49,6 +49,7 @@
+ #define NOR_CMD_BLOCK_ERASE_ACK		0xD0
+ 
+ /* Second bus cycle */
++#define NOR_BUFFER_CONFIRM		0xD0
+ #define NOR_LOCK_BLOCK			0x01
+ #define NOR_UNLOCK_BLOCK		0xD0
+ 
+@@ -90,6 +91,8 @@
+ /* Public API */
+ void nor_send_cmd(uintptr_t base_addr, unsigned long cmd);
+ void nor_send_cmd_byte(uintptr_t base_addr, unsigned long cmd);
++enum cfi_error_t nor_buffer_program(uintptr_t base_addr, const uint8_t *data,
++                                    uint32_t len);
+ enum cfi_error_t nor_word_program(uintptr_t base_addr, unsigned long data);
+ enum cfi_error_t nor_byte_program(uintptr_t base_addr, uint8_t data);
+ enum cfi_error_t nor_lock(uintptr_t base_addr);
+--- a/platform/ext/target/arm/drivers/flash/cfi/cfi_drv.c
++++ b/platform/ext/target/arm/drivers/flash/cfi/cfi_drv.c
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include <errno.h>
++#include <string.h>
+ 
+ #include "cfi_drv.h"
+ #include "fatal_error.h"
+@@ -145,6 +146,43 @@
+ 	return CFI_ERR_NONE;
+ }
+ 
++/* QVP uses a byte count and accepts word transfers into the buffer. */
++enum cfi_error_t nor_buffer_program(uintptr_t base_addr, const uint8_t *data,
++                                    uint32_t len)
++{
++    enum cfi_error_t ret;
++    uint32_t retries = DWS_WORD_PROGRAM_RETRIES;
++    uint32_t word;
++
++    if (!len || len > UINT8_MAX + 1U || len % sizeof(word) ||
++        base_addr % sizeof(word)) {
++        return CFI_ERR_WRONG_ARGUMENT;
++    }
++
++    nor_send_cmd_byte(base_addr, NOR_CMD_CLEAR_STATUS_REG);
++    nor_send_cmd_byte(base_addr, NOR_CMD_WRITE_TO_BUFFER);
++    /* The next write is the count, so poll availability without a command. */
++    while (!(nor_cfi_reg_read(base_addr) & NOR_DWS)) {
++        if (--retries == 0) {
++            nor_send_cmd_byte(base_addr, NOR_CMD_READ_ARRAY);
++            return CFI_ERR_DEV_BUSY;
++        }
++    }
++
++    nor_send_cmd_byte(base_addr, len - 1);
++    for (uint32_t i = 0; i < len; i += sizeof(word)) {
++        memcpy(&word, data + i, sizeof(word));
++        mmio_write_32(base_addr + i, word);
++    }
++    nor_send_cmd_byte(base_addr, NOR_BUFFER_CONFIRM);
++    ret = nor_poll_dws_byte(base_addr, DWS_WORD_PROGRAM_RETRIES);
++    if (ret == CFI_ERR_NONE) {
++        ret = nor_full_status_check(base_addr);
++    }
++    nor_send_cmd_byte(base_addr, NOR_CMD_READ_ARRAY);
++    return ret;
++}
++
+ /*
+  * This function programs a word in the flash. Be aware that it only
+  * can reset bits that were previously set. It cannot set bits that
+--- a/platform/ext/target/arm/drivers/flash/strata/spi_strataflashj3_flash_lib.c
++++ b/platform/ext/target/arm/drivers/flash/strata/spi_strataflashj3_flash_lib.c
+@@ -79,10 +79,21 @@
+         uint32_t len;
+ 
+         if ((base + addr) % sizeof(word) == 0 && cnt >= sizeof(word)) {
+-            /* The caller's buffer need not be word aligned. */
+-            memcpy(&word, data, sizeof(word));
+-            ret = nor_word_program(base + addr, word);
++            /* Keep each buffered transfer within one 256-byte QVP page. */
+             len = sizeof(word);
++            if (dev->page_size == 256U) {
++                len = dev->page_size - addr % dev->page_size;
++            }
++            if (len > cnt) {
++                len = cnt;
++            }
++            len -= len % sizeof(word);
++            if (len > sizeof(word)) {
++                ret = nor_buffer_program(base + addr, data, len);
++            } else {
++                memcpy(&word, data, sizeof(word));
++                ret = nor_word_program(base + addr, word);
++            }
+         } else {
+             ret = nor_byte_program(base + addr, *data);
+             len = 1;
