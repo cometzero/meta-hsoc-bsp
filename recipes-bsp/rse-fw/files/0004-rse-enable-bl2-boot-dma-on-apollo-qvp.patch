@@ -1,0 +1,80 @@
+Subject: [PATCH] RSE: scope boot DMA to BL2 and use the mapped flash device
+
+Only BL2 links boot_dma.c. The runtime image loader also compiles
+flash_map.c, so it must not inherit PLATFORM_HAS_BOOT_DMA. Initialize
+the DMA controller before using it. The AP FIP is on a separate flash
+device accessed through the ATU, unlike the RSE and SI images.
+
+Upstream-Status: Inappropriate [Apollo QVP platform configuration]
+
+--- a/platform/ext/target/arm/rse/common/CMakeLists.txt
++++ b/platform/ext/target/arm/rse/common/CMakeLists.txt
+@@ -227,6 +227,10 @@
+ )
+ 
+ if (BL2)
++    if (PLATFORM_HAS_BOOT_DMA)
++        target_compile_definitions(bl2 PRIVATE PLATFORM_HAS_BOOT_DMA)
++        target_compile_definitions(platform_bl2 PRIVATE PLATFORM_HAS_BOOT_DMA)
++    endif()
+     target_sources(bl2
+         PRIVATE
+             ${CMAKE_CURRENT_SOURCE_DIR}/device/source/startup_rse_bl.c
+@@ -701,7 +705,6 @@
+ 
+     target_compile_definitions(platform_bl2
+         PUBLIC
+-            $<$<BOOL:${PLATFORM_HAS_BOOT_DMA}>:PLATFORM_HAS_BOOT_DMA>
+             $<$<BOOL:${PLATFORM_BOOT_DMA_MIN_SIZE_REQ}>:BOOT_DMA_MIN_SIZE_REQ=${PLATFORM_BOOT_DMA_MIN_SIZE_REQ}>
+         PRIVATE
+             $<$<BOOL:${TFM_PARTITION_DELEGATED_ATTESTATION}>:RSE_BOOT_KEYS_CCA>
+--- a/platform/ext/target/arm/rse/automotive_rd/css-aspen/bl2/boot_hal_bl2.c
++++ b/platform/ext/target/arm/rse/automotive_rd/css-aspen/bl2/boot_hal_bl2.c
+@@ -10,6 +10,9 @@
+ #include "bl2_image_id.h"
+ #include "boot_shared_data.h"
+ #include "boot_hal.h"
++#ifdef PLATFORM_HAS_BOOT_DMA
++#include "boot_dma.h"
++#endif
+ #include "rse_boot_measurement.h"
+ #include "tfm_plat_boot_measurement.h"
+ #include "bootutil/bootutil_log.h"
+@@ -224,6 +227,13 @@
+         return (int32_t)atu_err;
+     }
+ 
++#ifdef PLATFORM_HAS_BOOT_DMA
++    result = boot_dma_init_cfg();
++    if (result != TFM_PLAT_ERR_SUCCESS) {
++        return result;
++    }
++#endif
++
+     result = AP_FLASH_DEV_NAME.Initialize(NULL);
+     if (result != 0) {
+         return result;
+--- a/bl2/src/flash_map.c
++++ b/bl2/src/flash_map.c
+@@ -15,6 +15,8 @@
+ #include "Driver_Flash.h"
+ #ifdef PLATFORM_HAS_BOOT_DMA
+ #include "boot_dma.h"
++#include "host_atu_base_address.h"
++extern ARM_DRIVER_FLASH AP_FLASH_DEV_NAME;
+ #endif /* PLATFORM_HAS_BOOT_DMA */
+ 
+ #define FLASH_PROGRAM_UNIT    TFM_HAL_FLASH_PROGRAM_UNIT
+@@ -146,8 +148,10 @@
+ 
+ #ifdef PLATFORM_HAS_BOOT_DMA
+     if (len >= BOOT_DMA_MIN_SIZE_REQ) {
+-        dma_src_addr = FLASH_BASE_ADDRESS + area->fa_off + off;
+-        BOOT_LOG_DBG("dma memcpy call:src_addr=%#x, dest_addr=%#x, len=%#x",
++        uint32_t base = DRV_FLASH_AREA(area) == &AP_FLASH_DEV_NAME ?
++                        HOST_AP_FLASH_BASE : FLASH_BASE_ADDRESS;
++        dma_src_addr = base + area->fa_off + off;
++        BOOT_LOG_DBG("dma memcpy call:src_addr=%#x, dest_addr=%p, len=%#x",
+                       dma_src_addr, dst, len);
+ 
+         ret = boot_dma_memcpy(dma_src_addr, (uint32_t)dst, len, 0);
