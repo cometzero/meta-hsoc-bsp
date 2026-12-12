@@ -6,6 +6,7 @@ APOLLO_RSE_PATCHES = "\
     file://0002-rse-poll-ap-power-domain-responses-on-qvp.patch \
     file://0003-rse-map-the-apollo-qvp-smd-gpio-for-the-ap.patch \
     file://0004-rse-enable-bl2-boot-dma-on-apollo-qvp.patch \
+    file://0005-mcuboot-batch-in-place-ctr-updates.patch;patchdir=${MCUBOOT_PATCHDIR} \
 "
 APOLLO_RSE_PATCHES:apollo-xen = ""
 SRC_URI:append:apollo-qvp = " ${APOLLO_RSE_PATCHES}"

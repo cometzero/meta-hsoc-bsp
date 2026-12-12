@@ -1,0 +1,28 @@
+Subject: [PATCH] bootutil: batch in-place AES-CTR updates for Apollo QVP
+
+The PSA backend sets up the cipher for each chunk. Process 64 KiB of
+the existing RAM buffer per call. The CC3XX driver splits transfers at
+its DMA limit. Keep the payload boundary, counter and verification intact.
+
+Upstream-Status: Inappropriate [Apollo QVP platform configuration]
+
+--- a/boot/bootutil/src/ram_load.c
++++ b/boot/bootutil/src/ram_load.c
+@@ -126,7 +126,7 @@
+      * 1. The whole image is copied to the RAM (header + payload + TLV).
+      * 2. The encryption key is loaded from the TLV in flash.
+      * 3. The image is then decrypted chunk by chunk in RAM (1 chunk
+-     * is 1024 bytes). Only the payload section is decrypted.
++     * is 64 KiB). Only the payload section is decrypted.
+      * 4. The image is authenticated in RAM.
+      */
+     const struct flash_area *fap_src = NULL;
+@@ -136,7 +136,7 @@
+     uint32_t blk_sz;
+     uint32_t bytes_copied = hdr->ih_hdr_size;
+     uint32_t chunk_sz;
+-    uint32_t max_sz = 1024;
++    const uint32_t max_sz = 64 * 1024;
+     uint16_t idx;
+     uint8_t * cur_dst;
+     int rc;
