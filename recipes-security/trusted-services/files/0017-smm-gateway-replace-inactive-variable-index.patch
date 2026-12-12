@@ -1,0 +1,26 @@
+Subject: [PATCH] smm-gateway: replace the inactive variable index with PSA set
+
+The RSE PSA backend replaces an existing object on set, just as it
+does for variable payloads. Removing the previous index first forces
+an extra protected storage transaction and flash block copies.
+Keep the active index intact and advance the counter only on success.
+
+Upstream-Status: Inappropriate [Apollo QVP RSE storage backend]
+
+--- a/components/service/uefi/smm_variable/backend/uefi_variable_store.c
++++ b/components/service/uefi/smm_variable/backend/uefi_variable_store.c
+@@ -801,13 +801,7 @@
+ 						  SMM_VARIABLE_INDEX_STORAGE_B_UID :
+ 						  SMM_VARIABLE_INDEX_STORAGE_A_UID);
+ 
+-			psa_status = persistent_store->interface->remove(
+-				persistent_store->context, context->owner_id, next_index_uid);
+-
+-			if (psa_status != PSA_SUCCESS && psa_status != PSA_ERROR_DOES_NOT_EXIST)
+-				goto end;
+-
+-			/* Write the variable */
++			/* PSA set replaces the inactive copy, including size changes. */
+ 			psa_status = persistent_store->interface->set(
+ 				persistent_store->context, context->owner_id,
+ 				next_index_uid, data_len,
