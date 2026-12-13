@@ -21,12 +21,12 @@ apollo_patch_cam() {
     fi
 }
 
-# The base zephyr-demos-cl1.bb appends feature overlays; QVP uses its board defaults.
+# The base zephyr-demos-cl1.bb appends feature overlays; QVP uses board defaults plus gPTP and CAM.
 EXTRA_OECMAKE:remove = "\
     -DDTC_OVERLAY_FILE='${OVERLAY_HIPC}.overlay${PFDI_AGENT_DTC_OVERLAY};${OVERLAY_CAM}.overlay' \
     -DOVERLAY_CONFIG='${OVERLAY_HIPC}.conf;${OVERLAY_ZPERF}.conf;${OVERLAY_GPTP}.conf;${OVERLAY_PFDI}.conf${PFDI_AGENT_CONF_OVERLAY};${OVERLAY_CAM}.conf' \
 "
 EXTRA_OECMAKE:append = " \
     -DDTC_OVERLAY_FILE='${OVERLAY_CAM}.overlay' \
-    -DOVERLAY_CONFIG='${OVERLAY_CAM}.conf' \
+    -DOVERLAY_CONFIG='${OVERLAY_GPTP}.conf;${OVERLAY_CAM}.conf' \
 "
