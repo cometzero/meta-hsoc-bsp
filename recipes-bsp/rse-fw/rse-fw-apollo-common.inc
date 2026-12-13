@@ -6,7 +6,9 @@ EXTERNALSRC:pn-rse-fw = "${HSOC_APOLLO_RSE_FW_SRC}"
 EXTERNALSRC_BUILD:pn-rse-fw = "${WORKDIR}/build"
 EXTERNALSRC_SYMLINKS:pn-rse-fw = ""
 MCUBOOT_PATH = "${HSOC_APOLLO_MCUBOOT_SRC}"
-EXTRA_OECMAKE:append = " -DPLATFORM_HAS_BOOT_DMA=ON"
+TFM_PLATFORM:apollo-qvp = "arm/rse/automotive_rd/apollo-qvp"
+TFM_PLATFORM:apollo-fvp = "arm/rse/automotive_rd/apollo-fvp"
+EXTRA_OECMAKE:append:apollo-qvp = " -DPLATFORM_HAS_BOOT_DMA=ON"
 
 # Keep the release pins for the other seven repositories. The two
 # local trees already contain their respective firmware patches.
