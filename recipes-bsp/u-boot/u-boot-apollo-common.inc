@@ -6,6 +6,12 @@ inherit externalsrc
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
+# Both Apollo defconfigs own the platform and cfg2 configuration.
+SRC_URI:remove:pn-u-boot = " \
+    file://rd-aspen.cfg \
+    file://rd-aspen-cfg2-extra.cfg \
+"
+
 apollo_uboot_set_capsule_crt_file() {
     capsule_crt_path="${@__import__('os').path.relpath('${B}/CRT.crt', '${S}')}"
 
