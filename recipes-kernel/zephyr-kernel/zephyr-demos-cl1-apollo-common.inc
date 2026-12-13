@@ -24,19 +24,18 @@ ZEPHYR_DEMOS_CL1_APOLLO_MODULE_SUFFIXES = "\
 
 inherit externalsrc
 
-# Baremetal uses the release-patched kernel and matching SDK. Xen keeps
-# its local Zephyr workspace.
-EXTERNALSRC:pn-zephyr-demos-cl1:apollo-xen = "${HSOC_APOLLO_ZEPHYRPROJECT_SRC}"
-EXTERNALSRC_BUILD:pn-zephyr-demos-cl1:apollo-xen = "${WORKDIR}/build"
-EXTERNALSRC_SYMLINKS:pn-zephyr-demos-cl1:apollo-xen = ""
+# The local Zephyr tree already contains the release kernel patches.
+EXTERNALSRC:pn-zephyr-demos-cl1 = "${HSOC_APOLLO_ZEPHYRPROJECT_SRC}"
+EXTERNALSRC_BUILD:pn-zephyr-demos-cl1 = "${WORKDIR}/build"
+EXTERNALSRC_SYMLINKS:pn-zephyr-demos-cl1 = ""
 
 APOLLO_SAFETY_ISLAND_MODULE = "${ZEPHYR_SAFETY_ISLAND_MODULE}"
 APOLLO_SAFETY_ISLAND_MODULE:apollo-qvp = "${WORKDIR}/apollo-safety-island"
 # Apollo launchers consume the unversioned firmware and ELF links.
 ZEPHYR_IMAGE_LINK_NAME = "${PN}"
 ZEPHYR_SRC_DIR:pn-zephyr-demos-cl1 = "${UNPACKDIR}/${BP}/modules/lib/critical-app-monitoring"
-OVERLAY_CAM = "${APOLLO_SAFETY_ISLAND_MODULE}/overlays/cam/fvp_rd_aspen_safety_island_c1"
-OVERLAY_GPTP = "${APOLLO_SAFETY_ISLAND_MODULE}/overlays/gptp/fvp_rd_aspen_safety_island_c1"
+OVERLAY_CAM = "${HSOC_APOLLO_ZEPHYR_HSOC_MODULE}/overlays/cam/${ZEPHYR_BOARD}"
+OVERLAY_GPTP = "${HSOC_APOLLO_ZEPHYR_HSOC_MODULE}/overlays/gptp/${ZEPHYR_BOARD}"
 HSOC_APOLLO_ZEPHYR_HSOC_MODULE = "${HSOC_APOLLO_ZEPHYR_HSOC_SRC}"
 PFDI_TX_IRQ_MODULE = "${UNPACKDIR}/pfdi-tx-irq"
 
@@ -45,17 +44,6 @@ ZEPHYR_MODULES:append:apollo-qvp = "${PFDI_TX_IRQ_MODULE}\;"
 
 python () {
     import os
-
-    # The release manifest also includes HALs for unrelated boards. Fetch the
-    # kernel, the declared Apollo module dependencies and recipe patches.
-    if not d.getVar("EXTERNALSRC"):
-        sources = []
-        for url in (d.getVar("SRC_URI") or "").split():
-            uri = bb.fetch2.URI(url)
-            if (uri.scheme != "git" or uri.params.get("name") == "default" or
-                    uri.params.get("type") == "git-dependency"):
-                sources.append(url)
-        d.setVar("SRC_URI", " ".join(sources))
 
     source_root = d.getVar("S")
     unpack_root = os.path.join(d.getVar("UNPACKDIR"), d.getVar("P"))
