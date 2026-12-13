@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: MIT
+
+RAS_BRIDGE_UUID = "765361ca-748c-460c-8b8d-6a521d375882"
