@@ -14,8 +14,7 @@ EXTERNALSRC:pn-linux-yocto = "${HSOC_APOLLO_LINUX_SRC}"
 EXTERNALSRC_BUILD:pn-linux-yocto = "${WORKDIR}/build"
 EXTERNALSRC:pn-linux-yocto-rt = "${HSOC_APOLLO_LINUX_SRC}"
 EXTERNALSRC_BUILD:pn-linux-yocto-rt = "${WORKDIR}/build"
-# Match the version of the pinned Apollo source tree.
-LINUX_VERSION = "6.18.5"
+# Both Apollo defconfigs use the kernel version from the v2.3 Yocto recipe.
 
 KERNEL_MODULE_AUTOLOAD += "pfdi_misc arm-ffa-user"
 KERNEL_MODULE_PROBECONF += "arm-ffa-user"
