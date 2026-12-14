@@ -254,10 +254,10 @@ Upstream-Status: Inappropriate [Apollo QVP retained-SI reset integration]
 -		}
 -		ret = rpmsg_send(&ctx->sc_ept, frame_buf, packet_length);
 -	}
-+	/* Never wait for buffers from a dead AP while holding the lifecycle
-+	 * lock. Backpressure drops this packet; the network stack may retry.
++	/* Give the RX worker time to finish a burst before sending TCP ACKs.
++	 * Never wait for remote buffers under the lifecycle lock.
 +	 */
-+	if (k_mutex_lock(&veth_link_lock, K_NO_WAIT))
++	if (k_mutex_lock(&veth_link_lock, K_SECONDS(2)))
 +		return -EAGAIN;
 +	ret = rpmsg_ready ? rpmsg_trysend(&ctx->sc_ept, frame_buf, packet_length) : -EIO;
 +	k_mutex_unlock(&veth_link_lock);
