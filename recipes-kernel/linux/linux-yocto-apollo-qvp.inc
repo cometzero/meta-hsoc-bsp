@@ -27,5 +27,8 @@ APOLLO_KERNEL_DEFCONFIG_PATH = "${APOLLO_QVP_KERNEL_DEFCONFIG_PATH}"
 # Allow for the bridge transfer and CL1 scheduling at the 125 MHz AP rate.
 KERNEL_MODULE_PROBECONF:append:apollo-qvp = " arm_si_rproc"
 module_conf_arm_si_rproc:apollo-qvp = "options arm_si_rproc timeout=30000"
+# Allow a full QVP polling interval for the per-CPU SMC worker to run.
+KERNEL_MODULE_PROBECONF:append:apollo-qvp = " pfdi_misc"
+module_conf_pfdi_misc:apollo-qvp = "options pfdi_misc pfdi_wait_timeout_ms=3000"
 
 require linux-yocto-apollo-common.inc
