@@ -1,0 +1,378 @@
+Subject: [PATCH] cam: dispatch QVP stream deadlines from a Zephyr workqueue
+
+Zephyr delivers SIGEV_SIGNAL from the clock ISR. CAM timeout callbacks
+take pthread mutexes and log faults, which require a thread. Use a separate
+queue so waiting on a CAM lock cannot block RPMsg delivery. Drain queued
+work before releasing the connection stack. Keep the absolute deadlines
+from the stream configuration and ignore cancelled or replaced work.
+
+Upstream-Status: Inappropriate [Apollo QVP Zephyr-only CAM build]
+
+--- a/cam-service/src/cam_stream.c
++++ b/cam-service/src/cam_stream.c
+@@ -22,7 +22,7 @@
+ 
+ #include <assert.h>
+ #include <inttypes.h>
+-#include <signal.h>
++#include <zephyr/kernel.h>
+ #include <stdbool.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -33,10 +33,29 @@
+ #define CAM_STREAM_INVALID_HANDLER_ID 0xFFFFFFFF
+ #define CAM_STREAM_RX_BUFF_SIZE       2048
+ 
++/* Timeout handlers take pthread mutexes. Keep them out of timer ISRs
++ * and off the system workqueue that delivers RPMsg socket data.
++ */
++static struct k_work_q cam_queue;
++K_THREAD_STACK_DEFINE(cam_stack, 4096);
++
++static int cam_queue_init(void)
++{
++	k_work_queue_start(&cam_queue, cam_stack, K_THREAD_STACK_SIZEOF(cam_stack),
++			   K_PRIO_PREEMPT(0), NULL);
++	return 0;
++}
++SYS_INIT(cam_queue_init, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
++
++struct stream_timer {
++	struct k_work_delayable work;
++	bool armed;
++};
++
+ struct stream_event_ctx {
+ 	unsigned int event_id;
+ 	uint64_t time_expected;
+-	timer_t timer;
++	struct stream_timer timer;
+ 	struct stream_ctx *stream;
+ };
+ 
+@@ -51,7 +70,7 @@
+ 	/* Stream state */
+ 	enum cam_stream_state state;
+ 	uint64_t state_timeout;
+-	timer_t state_timer;
++	struct stream_timer state_timer;
+ 
+ 	/* Event */
+ 	uint32_t sequence_id;
+@@ -92,14 +111,6 @@
+ 	return CAM_SERVICE_SUCCESS;
+ }
+ 
+-static void usec2timespec(uint64_t usec, struct timespec *timeval)
+-{
+-	assert(timeval != NULL);
+-
+-	timeval->tv_sec = usec / 1000000;
+-	timeval->tv_nsec = (usec % 1000000) * 1000;
+-}
+-
+ static void print_init_message(struct cam_msg_a2s_init *message)
+ {
+ 	int ret;
+@@ -302,9 +313,19 @@
+ 	return CAM_SERVICE_SUCCESS;
+ }
+ 
+-static void stream_state_timeout_callback(union sigval sv)
++/* Called with ctx_lock held. A packet may have cancelled or rearmed
++ * the deadline while this work item was waiting for the lock.
++ */
++static bool stream_timer_expired(struct stream_timer *timer)
++{
++	return timer->armed && !(k_work_delayable_busy_get(&timer->work) &
++				 (K_WORK_DELAYED | K_WORK_QUEUED));
++}
++
++static void stream_state_timeout_callback(struct k_work *work)
+ {
+-	struct stream_ctx *ctx = (struct stream_ctx *)sv.sival_ptr;
++	struct stream_ctx *ctx = CONTAINER_OF(
++		k_work_delayable_from_work(work), struct stream_ctx, state_timer.work);
+ 	char uuid_str[CAM_UUID_STR_LEN];
+ 	uint64_t timestamp;
+ 
+@@ -329,6 +350,10 @@
+ 		goto exit;
+ 	}
+ 
++	if (!stream_timer_expired(&ctx->state_timer)) {
++		goto exit_state_ok;
++	}
++
+ 	if (cam_uuid_to_string(ctx->uuid, uuid_str) != CAM_UUID_SUCCESS) {
+ 		cam_log(CAM_LOG_LEVEL_ERROR, "Failed to convert uuid.\n");
+ 		cam_fault_service(CAM_FAULT_STREAM_TEMPORAL_CB_ERROR);
+@@ -374,9 +399,10 @@
+ 	(void)pthread_mutex_unlock(&ctx->ctx_lock);
+ }
+ 
+-static void stream_temporal_fault_callback(union sigval sv)
++static void stream_temporal_fault_callback(struct k_work *work)
+ {
+-	struct stream_event_ctx *event = (struct stream_event_ctx *)sv.sival_ptr;
++	struct stream_event_ctx *event = CONTAINER_OF(
++		k_work_delayable_from_work(work), struct stream_event_ctx, timer.work);
+ 	char uuid_str[CAM_UUID_STR_LEN];
+ 
+ 	assert(event != NULL);
+@@ -401,6 +427,11 @@
+ 		goto exit;
+ 	}
+ 
++	if (!stream_timer_expired(&event->timer)) {
++		(void)pthread_mutex_unlock(&event->stream->ctx_lock);
++		return;
++	}
++
+ 	if (cam_uuid_to_string(event->stream->uuid, uuid_str) != CAM_UUID_SUCCESS) {
+ 		cam_log(CAM_LOG_LEVEL_ERROR, "Failed to convert uuid.\n");
+ 		cam_fault_service(CAM_FAULT_STREAM_TEMPORAL_CB_ERROR);
+@@ -420,54 +451,24 @@
+ 	(void)pthread_mutex_unlock(&event->stream->ctx_lock);
+ }
+ 
+-static int stream_timer_create(
+-	timer_t *timer,
+-	void *arg,
+-	void (*cb)(union sigval))
+-{
+-	struct sigevent evp;
+-
+-	assert(timer != NULL);
+-	assert(cb != NULL);
+-
+-	evp.sigev_value.sival_ptr = arg;
+-	evp.sigev_notify_attributes = NULL;
+-	evp.sigev_notify_function = cb;
+-#ifdef __ZEPHYR__
+-	evp.sigev_notify = SIGEV_SIGNAL;
+-#else
+-	evp.sigev_notify = SIGEV_THREAD;
+-#endif
++static int stream_timer_set(struct stream_timer *timer, uint64_t us)
++{
++	uint64_t now;
+ 
+-	if (timer_create(CLOCK_REALTIME, &evp, timer) != 0) {
+-		perror("Error creating timer");
+-		return CAM_SERVICE_ERROR;
++	if (!us) {
++		timer->armed = false;
++		k_work_cancel_delayable(&timer->work);
++		return CAM_SERVICE_SUCCESS;
+ 	}
+-
+-	return CAM_SERVICE_SUCCESS;
+-}
+-
+-static int stream_timer_delete(timer_t timer)
+-{
+-	if (timer_delete(timer) != 0) {
++	if (stream_timestamp_now(&now) != CAM_SERVICE_SUCCESS) {
+ 		return CAM_SERVICE_ERROR;
+ 	}
+-
+-	return CAM_SERVICE_SUCCESS;
+-}
+-
+-static int stream_timer_set(timer_t timer, uint64_t us)
+-{
+-	struct itimerspec ts;
+-
+-	usec2timespec(0, &ts.it_interval);
+-	usec2timespec(us, &ts.it_value);
+-
+-	if (timer_settime(timer, TIMER_ABSTIME, &ts, NULL) != 0) {
+-		cam_log(CAM_LOG_LEVEL_ERROR, "Error setting timer.\n");
++	timer->armed = true;
++	if (k_work_reschedule_for_queue(&cam_queue, &timer->work,
++			us > now ? K_USEC(us - now) : K_NO_WAIT) < 0) {
++		timer->armed = false;
+ 		return CAM_SERVICE_ERROR;
+ 	}
+-
+ 	return CAM_SERVICE_SUCCESS;
+ }
+ 
+@@ -477,7 +478,7 @@
+ 	uint64_t init_timestamp)
+ {
+ 	int ret = CAM_SERVICE_SUCCESS;
+-	unsigned int i, j;
++	unsigned int i;
+ 	struct stream_event_ctx *event_ctx;
+ 
+ 	assert(ctx != NULL);
+@@ -490,13 +491,6 @@
+ 
+ 	cam_uuid_copy(ctx->uuid, uuid);
+ 
+-	ret = stream_timer_create(
+-		&ctx->state_timer, ctx, stream_state_timeout_callback);
+-	if (ret != CAM_SERVICE_SUCCESS) {
+-		cam_log(CAM_LOG_LEVEL_ERROR, "Failed to create state timer.\n");
+-		return ret;
+-	}
+-
+ 	/* Set init to start timer if timeout_init_to_start is not zero */
+ 	if (ctx->cfg.timeout_init_to_start > 0) {
+ 		ctx->state_timeout = init_timestamp + ctx->cfg.timeout_init_to_start;
+@@ -505,36 +499,20 @@
+ 			ret = CAM_SERVICE_ERROR;
+ 			goto exit;
+ 		}
+-		ret = stream_timer_set(ctx->state_timer, ctx->state_timeout);
++		ret = stream_timer_set(&ctx->state_timer, ctx->state_timeout);
+ 		if (ret != CAM_SERVICE_SUCCESS) {
+ 			goto exit;
+ 		}
+ 	}
+ 
+-	memset(ctx->event_ctx, 0, sizeof(ctx->event_ctx));
+ 	for (i = 0; i < ctx->cfg.event_count; i++) {
+ 		event_ctx = &ctx->event_ctx[i];
+ 		event_ctx->stream = ctx;
+ 		event_ctx->event_id = i;
+-
+-		ret = stream_timer_create(
+-			&event_ctx->timer, event_ctx, stream_temporal_fault_callback);
+-		if (ret != CAM_SERVICE_SUCCESS) {
+-			cam_log(CAM_LOG_LEVEL_ERROR, "Failed to create event timer.\n");
+-			for (j = 0; j < i; j++) {
+-				(void)stream_timer_delete(ctx->event_ctx[j].timer);
+-			}
+-			goto exit;
+-		}
+ 	}
++	ctx->state = CAM_STREAM_STATE_STOPPED;
+ 
+ exit:
+-	if (ret != CAM_SERVICE_SUCCESS) {
+-		(void)stream_timer_delete(ctx->state_timer);
+-	} else {
+-		ctx->state = CAM_STREAM_STATE_STOPPED;
+-	}
+-
+ 	return ret;
+ }
+ 
+@@ -547,15 +525,9 @@
+ 		return;
+ 	}
+ 
+-	if (stream_timer_delete(ctx->state_timer) != CAM_SERVICE_SUCCESS) {
+-		cam_log(CAM_LOG_LEVEL_ERROR, "Failed to delete state timer.\n");
+-	}
+-
++	stream_timer_set(&ctx->state_timer, 0);
+ 	for (unsigned int i = 0; i < ctx->cfg.event_count; i++) {
+-		if (stream_timer_delete(ctx->event_ctx[i].timer) !=
+-			CAM_SERVICE_SUCCESS) {
+-			cam_log(CAM_LOG_LEVEL_ERROR, "Failed to delete event timer.\n");
+-		}
++		stream_timer_set(&ctx->event_ctx[i].timer, 0);
+ 	}
+ 
+ 	ctx->state = CAM_STREAM_STATE_FAILED;
+@@ -650,9 +622,6 @@
+ 	}
+ 
+ exit:
+-	if (ret != CAM_SERVICE_SUCCESS && is_alloc) {
+-		stream_ctx_destroy(&ctx[i]);
+-	}
+ 
+ 	return ret;
+ }
+@@ -711,7 +680,7 @@
+ 
+ 	/* Clear state timer */
+ 	if (ctx->state != CAM_STREAM_STATE_FAILED) {
+-		if (stream_timer_set(ctx->state_timer, 0) == CAM_SERVICE_ERROR) {
++		if (stream_timer_set(&ctx->state_timer, 0) == CAM_SERVICE_ERROR) {
+ 			cam_log(
+ 				CAM_LOG_LEVEL_ERROR, "Failed to clear stream start timer.\n");
+ 			ret = CAM_SERVICE_ERROR;
+@@ -738,7 +707,7 @@
+ 		goto exit;
+ 	}
+ 
+-	ret = stream_timer_set(ctx->state_timer, ctx->state_timeout);
++	ret = stream_timer_set(&ctx->state_timer, ctx->state_timeout);
+ 
+ 	ctx->sequence_id = 0;
+ 	ctx->state = CAM_STREAM_STATE_IN_PROGRESS;
+@@ -811,7 +780,7 @@
+ 
+ 	/* Clear state timer */
+ 	if (ctx->state != CAM_STREAM_STATE_FAILED) {
+-		if (stream_timer_set(ctx->state_timer, 0) == CAM_SERVICE_ERROR) {
++		if (stream_timer_set(&ctx->state_timer, 0) == CAM_SERVICE_ERROR) {
+ 			cam_log(
+ 				CAM_LOG_LEVEL_ERROR, "Failed to clear stream start timer.\n");
+ 			ret = CAM_SERVICE_ERROR;
+@@ -832,7 +801,7 @@
+ 
+ 	/* Clear event timer */
+ 	for (unsigned int i = 0; i < ctx->cfg.event_count; i++) {
+-		if (stream_timer_set(ctx->event_ctx[i].timer, 0) == CAM_SERVICE_ERROR) {
++		if (stream_timer_set(&ctx->event_ctx[i].timer, 0) == CAM_SERVICE_ERROR) {
+ 			cam_log(
+ 				CAM_LOG_LEVEL_ERROR, "Failed to clear stream start timer.\n");
+ 			ret = CAM_SERVICE_ERROR;
+@@ -916,7 +885,7 @@
+ 
+ 	/* Clear state timer */
+ 	if (ctx->state != CAM_STREAM_STATE_FAILED && sequence_id == 0) {
+-		if (stream_timer_set(ctx->state_timer, 0) == CAM_SERVICE_ERROR) {
++		if (stream_timer_set(&ctx->state_timer, 0) == CAM_SERVICE_ERROR) {
+ 			cam_log(
+ 				CAM_LOG_LEVEL_ERROR, "Failed to clear stream state timer.\n");
+ 			ret = CAM_SERVICE_ERROR;
+@@ -965,7 +934,7 @@
+ 		goto exit;
+ 	}
+ 
+-	ret = stream_timer_set(event_ctx->timer, event_ctx->time_expected);
++	ret = stream_timer_set(&event_ctx->timer, event_ctx->time_expected);
+ 	if (ret != CAM_SERVICE_SUCCESS) {
+ 		cam_log(CAM_LOG_LEVEL_ERROR, "Failed to set event timer.\n");
+ 	}
+@@ -1165,6 +1134,13 @@
+ 
+ 	memset(ctx, 0, sizeof(ctx));
+ 	memset(&deploy_ctx, 0, sizeof(deploy_ctx));
++	for (i = 0; i < CONFIG_CAM_SERVICE_MAX_STREAM_PER_CONN; i++) {
++		k_work_init_delayable(&ctx[i].state_timer.work, stream_state_timeout_callback);
++		for (int j = 0; j < CONFIG_CAM_SERVICE_MAX_EVENT_PER_STREAM; j++) {
++			k_work_init_delayable(&ctx[i].event_ctx[j].timer.work,
++					      stream_temporal_fault_callback);
++		}
++	}
+ 	if (pthread_mutex_init(&pkt_handling_lock, NULL) != 0) {
+ 		cam_log(
+ 			CAM_LOG_LEVEL_ERROR, "Failed to initialize packet mutex lock.\n");
+@@ -1299,9 +1275,17 @@
+ pkt_unlock_exit:
+ 	(void)pthread_mutex_unlock(&pkt_handling_lock);
+ exit:
++	/* Drain callbacks before releasing the connection stack or its locks. */
++	for (i = 0; i < CONFIG_CAM_SERVICE_MAX_STREAM_PER_CONN; i++) {
++		struct k_work_sync sync;
++
++		k_work_cancel_delayable_sync(&ctx[i].state_timer.work, &sync);
++		for (int j = 0; j < CONFIG_CAM_SERVICE_MAX_EVENT_PER_STREAM; j++) {
++			k_work_cancel_delayable_sync(&ctx[i].event_ctx[j].timer.work, &sync);
++		}
++	}
+ 	(void)pthread_mutex_destroy(&pkt_handling_lock);
+ 	for (i = 0; i < CONFIG_CAM_SERVICE_MAX_STREAM_PER_CONN; i++) {
+-		stream_ctx_destroy(&ctx[i]);
+ 		(void)pthread_mutex_destroy(&ctx[i].ctx_lock);
+ 	}
+ 
