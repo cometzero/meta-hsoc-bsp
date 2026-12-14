@@ -26,6 +26,6 @@ APOLLO_KERNEL_DEFCONFIG_PATH = "${APOLLO_QVP_KERNEL_DEFCONFIG_PATH}"
 # CL1 clears 384 KiB of shared SRAM over the simulated SI bridge before ACK.
 # Allow for the bridge transfer and CL1 scheduling at the 125 MHz AP rate.
 KERNEL_MODULE_PROBECONF:append:apollo-qvp = " arm_si_rproc"
-module_conf_arm_si_rproc:apollo-qvp = "options arm_si_rproc timeout=5000"
+module_conf_arm_si_rproc:apollo-qvp = "options arm_si_rproc timeout=30000"
 
 require linux-yocto-apollo-common.inc
