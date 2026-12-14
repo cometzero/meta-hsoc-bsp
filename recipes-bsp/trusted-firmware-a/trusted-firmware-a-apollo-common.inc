@@ -6,7 +6,6 @@ inherit externalsrc
 
 # Match the Mbed TLS gitlink in TF-A v2.15 (3.6.6).
 SRCREV_mbedtls = "0bebf8b8c7f07abe3571ded48a11aa907a1ffb20"
-TOOLCHAIN_VARIANT:pn-trusted-firmware-a = "gcc"
 
 APOLLO_TFA_VARIANT = "${@oe.utils.conditional('RD_ASPEN_VARIANT', 'cfg1', 'cfg1', \
                                               bb.utils.contains('RD_ASPEN_VARIANT', 'rtl', \
