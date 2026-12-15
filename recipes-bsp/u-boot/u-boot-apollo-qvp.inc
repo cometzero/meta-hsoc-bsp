@@ -4,10 +4,6 @@
 
 UBOOT_MACHINE:pn-u-boot:apollo-qvp = "apollo_qvp_defconfig"
 
-SRC_URI:append:pn-u-boot:apollo-qvp:auto-ad-nexios = " \
-    file://apollo-qvp-auto-ad-nexios.cfg \
-"
-SRC_URI:remove:pn-u-boot:apollo-qvp:apollo-xen = "file://apollo-qvp-auto-ad-nexios.cfg"
 SRC_URI:append:pn-u-boot:apollo-qvp:apollo-xen = " file://apollo-qvp-xen.cfg"
 
 EXTERNALSRC:pn-u-boot:apollo-qvp = "${HSOC_APOLLO_UBOOT_SRC}"
