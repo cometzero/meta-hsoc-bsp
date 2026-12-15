@@ -1,0 +1,14 @@
+#
+# SPDX-FileCopyrightText: <text>Copyright 2023-2026 Arm Limited and/or its
+# affiliates <open-source-office@arm.com></text>
+#
+# SPDX-License-Identifier: MIT
+
+# EFI System Partition (GPT GUID for ESP; explicit FAT32; ample headroom)
+part /boot --label boot --active --align 1024 --use-uuid --part-name="ESP" --part-type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B --source bootimg-efi --sourceparams="loader=${EFI_PROVIDER}" --fixed-size=256M
+
+# Root filesystem
+part / --label root --part-name="rootfs" --align 1024 --use-uuid --source rootfs --fstype=ext4 --extra-space 500
+
+# GPT, UEFI
+bootloader --ptable gpt --timeout=1 --source bootimg-efi --append="${BOOTLOADER_LINUX_APPEND}" --configfile="${BOOTLOADER_CONFIGFILE}"
