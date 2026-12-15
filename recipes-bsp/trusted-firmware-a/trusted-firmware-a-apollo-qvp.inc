@@ -25,3 +25,12 @@ apollo_patch_mbedtls_aesce() {
 # The deferred Xen profile uses its previous RSE measurement service.
 EXTRA_OEMAKE:remove:apollo-xen = "DICE_PROTECTION_ENVIRONMENT=1"
 EXTRA_OEMAKE:append:apollo-xen = " DICE_PROTECTION_ENVIRONMENT=0"
+
+# Secure Boot uses the authenticated firmware DT, including the Saturn-V
+# mailbox addresses and CPU population. Xen supplies its own host DT.
+APOLLO_HW_CONFIG_DEPENDS = "virtual/kernel:do_deploy"
+APOLLO_HW_CONFIG_DEPENDS:apollo-xen = ""
+APOLLO_HW_CONFIG = "HW_CONFIG=${DEPLOY_DIR_IMAGE}/${APOLLO_QVP_DTB}"
+APOLLO_HW_CONFIG:apollo-xen = ""
+do_compile[depends] += "${APOLLO_HW_CONFIG_DEPENDS}"
+EXTRA_OEMAKE:append = " ${APOLLO_HW_CONFIG}"
