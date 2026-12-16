@@ -1,8 +1,30 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "hsoc/apollo-qvp-saturn-v-4cpus.dts"
+#include "hsoc/apollo-qvp.dts"
 
-&dw_uart2 { xen,passthrough; status = "okay"; };
-&dw_uart3 { xen,passthrough; status = "okay"; };
+/* Only the Xen guests use the two passthrough UARTs. */
+&soc {
+	dw_uart2: serial@301c0000 {
+		compatible = "snps,dw-apb-uart";
+		reg = <0x0 0x301c0000 0x0 0x10000>;
+		interrupts = <GIC_SPI 332 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&soc_clk24mhz>, <&soc_clk24mhz>;
+		clock-names = "baudclk", "apb_pclk";
+		reg-shift = <2>;
+		reg-io-width = <4>;
+		xen,passthrough;
+	};
+
+	dw_uart3: serial@301d0000 {
+		compatible = "snps,dw-apb-uart";
+		reg = <0x0 0x301d0000 0x0 0x10000>;
+		interrupts = <GIC_SPI 333 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&soc_clk24mhz>, <&soc_clk24mhz>;
+		clock-names = "baudclk", "apb_pclk";
+		reg-shift = <2>;
+		reg-io-width = <4>;
+		xen,passthrough;
+	};
+};
 
 &{/chosen} {
 	/delete-property/ bootargs;
