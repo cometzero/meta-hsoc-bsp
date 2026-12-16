@@ -26,7 +26,7 @@ apollo_patch_mbedtls_aesce() {
 EXTRA_OEMAKE:remove:apollo-xen = "DICE_PROTECTION_ENVIRONMENT=1"
 EXTRA_OEMAKE:append:apollo-xen = " DICE_PROTECTION_ENVIRONMENT=0"
 
-# Secure Boot uses the authenticated firmware DT, including the Saturn-V
+# Secure Boot uses the authenticated firmware DT, including the QBox
 # mailbox addresses and CPU population. Xen supplies its own host DT.
 APOLLO_HW_CONFIG_DEPENDS = "virtual/kernel:do_deploy"
 APOLLO_HW_CONFIG_DEPENDS:apollo-xen = ""
